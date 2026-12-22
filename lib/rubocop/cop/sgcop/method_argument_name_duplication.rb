@@ -31,6 +31,8 @@ module RuboCop
           method_name = node.method_name
 
           node.arguments.each do |arg|
+            # 分解して受け取る引数（`def foo((a, b))`）は名前を持たない
+            next if arg.mlhs_type?
             next unless arg.name == method_name
 
             add_offense(arg, message: format(MSG, name: method_name))
