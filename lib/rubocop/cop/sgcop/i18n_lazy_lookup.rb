@@ -6,11 +6,17 @@ require 'active_support/core_ext/string/inflections'
 module RuboCop
   module Cop
     module Sgcop
-      # rubocop:disable Metrics/ClassLength
-      #
       # Checks for places where I18n explicit keys should be used instead of lazy lookup.
       #
       # This cop enforces explicit key usage in controllers, components and views.
+      #
+      # In private and protected controller methods, lazy lookups are reported but not
+      # autocorrected, because Rails resolves them with the action name at runtime.
+      #
+      # @safety
+      #   Autocorrection is unsafe because the generated key may not exist. In controllers,
+      #   Rails falls back from `books.create.foo` to `books.foo`. Methods inherited by another
+      #   controller or component are looked up under that subclass's own path.
       #
       # @example EnforcedStyle: explicit (default)
       #   # en.yml
@@ -40,6 +46,7 @@ module RuboCop
       #
       class I18nLazyLookup < Base
         include ConfigurableEnforcedStyle
+        include VisibilityHelp
         extend AutoCorrector
 
         MSG = 'Use %<style>s key for better maintainability.'
@@ -69,13 +76,12 @@ module RuboCop
           return if key.to_s.start_with?('.')
 
           context = detect_context(node)
-          return unless context
+          return if context.nil? || runtime_scope?(context)
 
-          scoped_key = get_scoped_key(key_node, context)
-          return unless key == scoped_key
+          unscoped_key = key.to_s.split('.').last
+          return unless key == "#{key_scope(context)}.#{unscoped_key}"
 
           add_offense(key_node, message: format(MSG, style: 'lazy lookup')) do |corrector|
-            unscoped_key = key_node.value.to_s.split('.').last
             corrector.replace(key_node, "'.#{unscoped_key}'")
           end
         end
@@ -87,10 +93,15 @@ module RuboCop
           context = detect_context(node)
           return unless context
 
-          scoped_key = get_scoped_key(key_node, context)
           add_offense(key_node, message: format(MSG, style: 'explicit')) do |corrector|
-            corrector.replace(key_node, "'#{scoped_key}'")
+            corrector.replace(key_node, "'#{key_scope(context)}#{key}'") unless runtime_scope?(context)
           end
+        end
+
+        # Non-public controller methods are not actions, so the scope depends on
+        # whichever action calls them.
+        def runtime_scope?(context)
+          context[:type] == :controller && node_visibility(context[:method_node]) != :public
         end
 
         def detect_context(node)
@@ -157,49 +168,33 @@ module RuboCop
           match && match[1]
         end
 
-        def get_scoped_key(key_node, context)
-          key = key_node.value.to_s.split('.').last
-
+        def key_scope(context)
           case context[:type]
           when :controller
-            path = controller_path(context[:class_node])
-            action_name = context[:method_node].method_name
-            "#{path}.#{action_name}.#{key}"
+            controller_path = qualified_class_name(context[:class_node]).delete_suffix('Controller').underscore
+            "#{controller_path.tr('/', '.')}.#{context[:method_node].method_name}"
           when :view
-            view_path = context[:view_path]
-            dir = File.dirname(view_path)
-            file = File.basename(view_path)
-            "#{dir.tr('/', '.')}.#{file}.#{key}"
+            template_scope(context[:view_path])
           when :component
-            path = component_path(context[:class_node])
-            "#{path}.#{key}"
+            qualified_class_name(context[:class_node]).underscore.tr('/', '.')
           when :component_template
-            "#{context[:component_path].tr('/', '.')}.#{key}"
+            # Sidecar directory: "book_component/book_component" belongs to BookComponent
+            template_scope(context[:component_path].sub(%r{(?<=\A|/)([^/]+)/\1\z}, '\1'))
           end
         end
 
-        def controller_path(controller_node)
-          controller_name = controller_node.identifier.source
-          module_name = controller_node.parent_module_name
-
-          path =
-            if module_name == 'Object'
-              controller_name
-            else
-              "#{module_name}::#{controller_name}"
-            end
-          path.delete_suffix('Controller').underscore
+        # Same conversion as Rails and ViewComponent: "books/_form" => "books.form"
+        def template_scope(path)
+          path.gsub(%r{/_?}, '.')
         end
 
-        def component_path(class_node)
-          component_name = class_node.identifier.source
-          component_name
-            .delete_suffix('Component')
-            .gsub('::', '/')
-            .underscore
+        def qualified_class_name(class_node)
+          class_name = class_node.identifier.source
+          module_name = class_node.parent_module_name
+
+          module_name == 'Object' ? class_name : "#{module_name}::#{class_name}"
         end
       end
-      # rubocop:enable Metrics/ClassLength
     end
   end
 end

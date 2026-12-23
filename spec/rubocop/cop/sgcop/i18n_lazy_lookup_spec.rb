@@ -46,7 +46,7 @@ describe RuboCop::Cop::Sgcop::I18nLazyLookup do
         RUBY
       end
 
-      it 'プライベートメソッド内でも警告される' do
+      it 'プライベートメソッド内では警告のみで自動修正しない' do
         expect_offense(<<~RUBY, 'app/controllers/books_controller.rb')
           class BooksController < ApplicationController
             private
@@ -58,14 +58,160 @@ describe RuboCop::Cop::Sgcop::I18nLazyLookup do
           end
         RUBY
 
-        expect_correction(<<~RUBY)
+        expect_no_corrections
+      end
+
+      it 'private より前の public メソッドは自動修正される' do
+        expect_offense(<<~RUBY, 'app/controllers/books_controller.rb')
           class BooksController < ApplicationController
+            def create
+              t('.success')
+                ^^^^^^^^^^ Use explicit key for better maintainability.
+            end
+
             private
 
-            def helper_method
-              t('books.helper_method.success')
+            def helper_method; end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          class BooksController < ApplicationController
+            def create
+              t('books.create.success')
+            end
+
+            private
+
+            def helper_method; end
+          end
+        RUBY
+      end
+
+      it 'private def のメソッド内では自動修正しない' do
+        expect_offense(<<~RUBY, 'app/controllers/books_controller.rb')
+          class BooksController < ApplicationController
+            private def helper_method
+              t('.success')
+                ^^^^^^^^^^ Use explicit key for better maintainability.
             end
           end
+        RUBY
+
+        expect_no_corrections
+      end
+
+      it 'private :name で指定したメソッド内では自動修正しない' do
+        expect_offense(<<~RUBY, 'app/controllers/books_controller.rb')
+          class BooksController < ApplicationController
+            def helper_method
+              t('.success')
+                ^^^^^^^^^^ Use explicit key for better maintainability.
+            end
+            private :helper_method
+          end
+        RUBY
+
+        expect_no_corrections
+      end
+
+      it 'protected メソッド内では自動修正しない' do
+        expect_offense(<<~RUBY, 'app/controllers/books_controller.rb')
+          class BooksController < ApplicationController
+            protected
+
+            def helper_method
+              t('.success')
+                ^^^^^^^^^^ Use explicit key for better maintainability.
+            end
+          end
+        RUBY
+
+        expect_no_corrections
+      end
+
+      it '名前空間をドット区切りのキーに修正する' do
+        expect_offense(<<~RUBY, 'app/controllers/admin/books_controller.rb')
+          class Admin::BooksController < ApplicationController
+            def create
+              t('.created')
+                ^^^^^^^^^^ Use explicit key for better maintainability.
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          class Admin::BooksController < ApplicationController
+            def create
+              t('admin.books.create.created')
+            end
+          end
+        RUBY
+      end
+
+      it 'module で囲んだ名前空間もドット区切りのキーに修正する' do
+        expect_offense(<<~RUBY, 'app/controllers/admin/books_controller.rb')
+          module Admin
+            class BooksController < ApplicationController
+              def create
+                t('.created')
+                  ^^^^^^^^^^ Use explicit key for better maintainability.
+              end
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          module Admin
+            class BooksController < ApplicationController
+              def create
+                t('admin.books.create.created')
+              end
+            end
+          end
+        RUBY
+      end
+
+      it '複数階層のキーを保持する' do
+        expect_offense(<<~RUBY, 'app/controllers/books_controller.rb')
+          class BooksController < ApplicationController
+            def create
+              t('.errors.blank')
+                ^^^^^^^^^^^^^^^ Use explicit key for better maintainability.
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          class BooksController < ApplicationController
+            def create
+              t('books.create.errors.blank')
+            end
+          end
+        RUBY
+      end
+    end
+
+    context 'ビュー' do
+      it 'テンプレートのパスからキーを組み立てる' do
+        expect_offense(<<~RUBY, 'app/views/admin/books/index.html.erb')
+          t('.title')
+            ^^^^^^^^ Use explicit key for better maintainability.
+        RUBY
+
+        expect_correction(<<~RUBY)
+          t('admin.books.index.title')
+        RUBY
+      end
+
+      it 'パーシャルは先頭のアンダースコアを除いたキーに修正する' do
+        expect_offense(<<~RUBY, 'app/views/books/_form.html.erb')
+          t('.title')
+            ^^^^^^^^ Use explicit key for better maintainability.
+        RUBY
+
+        expect_correction(<<~RUBY)
+          t('books.form.title')
         RUBY
       end
     end
@@ -84,7 +230,7 @@ describe RuboCop::Cop::Sgcop::I18nLazyLookup do
         expect_correction(<<~RUBY)
           class BookComponent < ViewComponent::Base
             def title
-              t('book.title')
+              t('book_component.title')
             end
           end
         RUBY
@@ -113,7 +259,53 @@ describe RuboCop::Cop::Sgcop::I18nLazyLookup do
         expect_correction(<<~RUBY)
           class Admin::UserCardComponent < ViewComponent::Base
             def header
-              t('admin/user_card.header')
+              t('admin.user_card_component.header')
+            end
+          end
+        RUBY
+      end
+
+      it 'module で囲んだコンポーネントは名前空間を含むキーに修正する' do
+        expect_offense(<<~RUBY, 'app/components/admin/book_component.rb')
+          module Admin
+            class BookComponent < ViewComponent::Base
+              def title
+                t('.title')
+                  ^^^^^^^^ Use explicit key for better maintainability.
+              end
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          module Admin
+            class BookComponent < ViewComponent::Base
+              def title
+                t('admin.book_component.title')
+              end
+            end
+          end
+        RUBY
+      end
+
+      it 'キーがメソッド名に依存しないためプライベートメソッド内でも自動修正する' do
+        expect_offense(<<~RUBY, 'app/components/book_component.rb')
+          class BookComponent < ViewComponent::Base
+            private
+
+            def title
+              t('.title')
+                ^^^^^^^^ Use explicit key for better maintainability.
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          class BookComponent < ViewComponent::Base
+            private
+
+            def title
+              t('book_component.title')
             end
           end
         RUBY
@@ -146,6 +338,17 @@ describe RuboCop::Cop::Sgcop::I18nLazyLookup do
 
         expect_correction(<<~RUBY)
           t('admin.user_card_component.header')
+        RUBY
+      end
+
+      it 'サイドカーディレクトリ内のテンプレートはコンポーネント名を重複させない' do
+        expect_offense(<<~RUBY, 'app/components/admin/book_component/book_component.html.erb')
+          t('.title')
+            ^^^^^^^^ Use explicit key for better maintainability.
+        RUBY
+
+        expect_correction(<<~RUBY)
+          t('admin.book_component.title')
         RUBY
       end
     end
@@ -200,6 +403,58 @@ describe RuboCop::Cop::Sgcop::I18nLazyLookup do
           class BooksController < ApplicationController
             def create
               redirect_to books_url, notice: t('.success')
+            end
+          end
+        RUBY
+      end
+
+      it '名前空間付きの明示的なキーも警告される' do
+        expect_offense(<<~RUBY, 'app/controllers/admin/books_controller.rb')
+          class Admin::BooksController < ApplicationController
+            def create
+              t('admin.books.create.success')
+                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^ Use lazy lookup key for better maintainability.
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          class Admin::BooksController < ApplicationController
+            def create
+              t('.success')
+            end
+          end
+        RUBY
+      end
+
+      it 'プライベートメソッド内の明示的なキーは警告されない' do
+        expect_no_offenses(<<~RUBY, 'app/controllers/books_controller.rb')
+          class BooksController < ApplicationController
+            private
+
+            def helper_method
+              t('books.helper_method.success')
+            end
+          end
+        RUBY
+      end
+    end
+
+    context 'コンポーネント' do
+      it '明示的なキーを使用している場合は警告される' do
+        expect_offense(<<~RUBY, 'app/components/book_component.rb')
+          class BookComponent < ViewComponent::Base
+            def title
+              t('book_component.title')
+                ^^^^^^^^^^^^^^^^^^^^^^ Use lazy lookup key for better maintainability.
+            end
+          end
+        RUBY
+
+        expect_correction(<<~RUBY)
+          class BookComponent < ViewComponent::Base
+            def title
+              t('.title')
             end
           end
         RUBY
