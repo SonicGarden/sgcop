@@ -181,3 +181,6 @@ RSpec/DiscardedMatcher: # new in 3.10
 # https://docs.rubocop.org/rubocop-rspec/latest/cops_rspec.html#rspecmatchwithsimpleregex
 RSpec/MatchWithSimpleRegex: # new in 3.10
   Enabled: true
+# https://docs.rubocop.org/rubocop-rspec/latest/cops_rspec.html#rspecemptylineaftersharedinclusion
+RSpec/EmptyLineAfterSharedInclusion: # new in 3.11
+  Enabled: true

@@ -550,6 +550,9 @@ RSpecRails/FileFixture: # new in 2.33
 # https://docs.rubocop.org/rubocop-rspec_rails/latest/cops_rspecrails.html#rspecrailsreceiveperformlater
 RSpecRails/ReceivePerformLater: # new in 2.33
   Enabled: true
+# https://docs.rubocop.org/rubocop-rspec_rails/latest/cops_rspecrails.html#rspecrailstimecop
+RSpecRails/Timecop: # new in 2.34
+  Enabled: true
 
 # https://docs.rubocop.org/rubocop-factory_bot/latest/cops_factorybot.html#factorybotassociationstyle
 FactoryBot/AssociationStyle: # new in 2.23
