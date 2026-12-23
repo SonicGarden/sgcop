@@ -1,0 +1,34 @@
+name: Release
+
+on:
+  push:
+    branches: [main]
+    paths: [lib/sgcop/version.rb]
+  workflow_dispatch:
+
+jobs:
+  release:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Create release
+        run: |
+          version="$(sed -nE "s/^ *VERSION = '([0-9]+\.[0-9]+\.[0-9]+)'.*/\1/p" lib/sgcop/version.rb)"
+          if [ -z "$version" ]; then
+            echo "::error::version.rb から X.Y.Z 形式のバージョンを取得できません"
+            exit 1
+          fi
+          tag="v$version"
+          # version.rb のバージョン以外の変更や再実行では、既存の Release をそのまま残す
+          if gh release view "$tag" > /dev/null 2>&1; then
+            echo "$tag はリリース済みのためスキップします"
+            exit 0
+          fi
+          # 後続のマージが先に入っても、タグがこの実行のコミットを指すように --target を固定する
+          gh release create "$tag" --target "$GITHUB_SHA" --title "$tag" --generate-notes
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
