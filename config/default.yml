@@ -23,7 +23,7 @@ Sgcop/FormLabelFirstArgument:
     - https://github.com/SonicGarden/copy-tuner-ruby-client/pull/131
 
 Sgcop/RequestRemoteIp:
-  Description: "クライアントのIPを取得するならrequest.remote_ipの必要があるよ"
+  Description: "クライアントのIPを取得するならrequest.remote_ipの必要があるよ。request.ipやrequest.remote_addrはCDNやロードバランサーのIPになることがあるよ"
   Enabled: true
   Reference:
     - https://api.rubyonrails.org/classes/ActionDispatch/Request.html#method-i-remote_ip-3D
