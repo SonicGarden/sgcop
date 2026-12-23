@@ -85,4 +85,11 @@ describe RuboCop::Cop::Sgcop::MethodArgumentNameDuplication do
       end
     RUBY
   end
+
+  it 'does not raise on `**nil`' do
+    expect_no_offenses(<<~RUBY)
+      def request(**nil)
+      end
+    RUBY
+  end
 end
